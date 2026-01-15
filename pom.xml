@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>org.hibernate.orm.tck</groupId>
+    <artifactId>jakarta-persistence-tck-hibernate</artifactId>
+    <version>1.0-SNAPSHOT</version>
+
+    <properties>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <version.persistence-tck-spec-tests>4.0.0-SNAPSHOT</version.persistence-tck-spec-tests>
+        <version.hibernate.orm>7.3.0-SNAPSHOT</version.hibernate.orm>
+        <version.junit.jupiter>6.0.1</version.junit.jupiter>
+        <jpa.provider.implementation.specific.properties>
+            hibernate.query.jpaql_strict_compliance=true:hibernate.id.new_generator_mappings=true:hibernate.cache.region.factory_class=org.hibernate.testing.cache.CachingRegionFactory:hibernate.model.generator_name_as_sequence_name=true:hibernate.jpa.compliance.transaction=true:hibernate.jpa.compliance.closed=true:hibernate.jpa.compliance.query=true:hibernate.jpa.compliance.list=true:hibernate.jpa.compliance.caching=true:hibernate.jpa.compliance.global_id_generators=true:hibernate.jpa.compliance=true:hibernate.type.wrapper_array_handling=legacy:hibernate.type.preferred_uuid_jdbc_type=char${jpa.provider.implementation.specific.additional.properties}
+        </jpa.provider.implementation.specific.properties>
+        <persistence.second.level.caching.supported>true</persistence.second.level.caching.supported>
+        <user.workdir>/tmp</user.workdir>
+        <log.file.location>/tmp</log.file.location>
+        <db.supports.sequence>true</db.supports.sequence>
+        <jakarta.persistence.provider>org.hibernate.jpa.HibernatePersistenceProvider</jakarta.persistence.provider>
+        <jakarta.persistence.jdbc.url>jdbc:postgresql://localhost:5432/hibernate_tck?preparedStatementCacheQueries=0&amp;escapeSyntaxCallMode=callIfNoReturn</jakarta.persistence.jdbc.url>
+        <jakarta.persistence.jdbc.user>hibernate_tck</jakarta.persistence.jdbc.user>
+        <jakarta.persistence.jdbc.password>hibernate_tck</jakarta.persistence.jdbc.password>
+
+
+        <postgresql.jdbc.version>42.7.4</postgresql.jdbc.version>
+        <jdbc.db>postgresql</jdbc.db>
+        <jakarta.persistence.jdbc.driver>org.postgresql.Driver</jakarta.persistence.jdbc.driver>
+
+        <version.maven-surefire-plugin>3.5.4</version.maven-surefire-plugin>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.hibernate.orm</groupId>
+                <artifactId>hibernate-platform</artifactId>
+                <version>${version.hibernate.orm}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${version.junit.jupiter}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${postgresql.jdbc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-testing</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>persistence-tck-spec-tests</artifactId>
+            <version>${version.persistence-tck-spec-tests}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.persistence</groupId>
+                    <artifactId>jakarta.persistence-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>io.fabric8</groupId>
+                <artifactId>docker-maven-plugin</artifactId>
+                <version>0.48.0</version>
+                <configuration>
+                    <showLogs>true</showLogs>
+                    <images>
+                        <image>
+                            <name>postgres:18.1</name>
+                            <alias>postgres-db</alias>
+                            <run>
+                                <ports>
+                                    <port>5432:5432</port>
+                                </ports>
+                                <env>
+                                    <POSTGRES_DB>hibernate_tck</POSTGRES_DB>
+                                    <POSTGRES_USER>${jakarta.persistence.jdbc.user}</POSTGRES_USER>
+                                    <POSTGRES_PASSWORD>${jakarta.persistence.jdbc.password}</POSTGRES_PASSWORD>
+                                </env>
+                                <volumes>
+                                    <bind>
+                                        <volume>${project.basedir}/src/test/resources/postgresql/postgresql.ddl.persistence.sql:/docker-entrypoint-initdb.d/01-init.sql:Z</volume>
+                                        <volume>${project.basedir}/src/test/resources/postgresql/postgresql.ddl.persistence.sprocs.sql:/docker-entrypoint-initdb.d/02-init.sql:Z</volume>
+                                    </bind>
+                                </volumes>
+                                <wait>
+                                    <time>20000</time>
+                                    <!-- For some reason, Postgres will tell us it's ready *twice*,
+                                         and that's the truth the second time only.
+                                         See https://github.com/fabric8io/docker-maven-plugin/issues/628 -->
+                                    <log>(?s)ready to accept connections.*ready to accept connections</log>
+                                </wait>
+                            </run>
+                        </image>
+                    </images>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>docker-start</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>stop</goal>
+                            <goal>start</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>docker-stop</id>
+                        <phase>post-integration-test</phase>
+                        <goals>
+                            <goal>stop</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${version.maven-surefire-plugin}</version>
+                <configuration>
+                    <dependenciesToScan>jakarta.persistence:persistence-tck-spec-tests</dependenciesToScan>
+                    <includes>
+                        <include>**/*Client*.*</include>
+                    </includes>
+                    <systemPropertyVariables>
+                        <platform.mode>standalone</platform.mode>
+                        <persistence.unit.name>JPATCK</persistence.unit.name>
+                        <persistence.unit.name.2>JPATCK2</persistence.unit.name.2>
+                        <jakarta.persistence.provider>${jakarta.persistence.provider}</jakarta.persistence.provider>
+                        <jakarta.persistence.jdbc.driver>${jakarta.persistence.jdbc.driver}</jakarta.persistence.jdbc.driver>
+                        <jakarta.persistence.jdbc.url>${jakarta.persistence.jdbc.url}</jakarta.persistence.jdbc.url>
+                        <jakarta.persistence.jdbc.user>${jakarta.persistence.jdbc.user}</jakarta.persistence.jdbc.user>
+                        <jakarta.persistence.jdbc.password>${jakarta.persistence.jdbc.password}</jakarta.persistence.jdbc.password>
+                        <jakarta.persistence.schema-generation.database.action>drop-and-create</jakarta.persistence.schema-generation.database.action>
+                        <jpa.provider.implementation.specific.properties>${jpa.provider.implementation.specific.properties}</jpa.provider.implementation.specific.properties>
+                        <persistence.second.level.caching.supported>${persistence.second.level.caching.supported}</persistence.second.level.caching.supported>
+                        <vehicle>standalone</vehicle>
+                        <user.dir>${user.workdir}</user.dir>
+                        <db.supports.sequence>${db.supports.sequence}</db.supports.sequence>
+                        <Insert_Jpa_Purchase_Order>INSERT INTO PURCHASE_ORDER(ID, TOTAL, DESCRIPTION) VALUES(?, ?, null)</Insert_Jpa_Purchase_Order>
+                        <Select_Jpa_Purchase_Order>SELECT ID, TOTAL FROM PURCHASE_ORDER WHERE ID=?</Select_Jpa_Purchase_Order>
+                        <log.file.location>${log.file.location}</log.file.location>
+                        <jdbc.db>${jdbc.db}</jdbc.db>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+    <repositories>
+        <repository>
+            <id>central-snapshots</id>
+            <name>Maven Central Snapshots</name>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+            <layout>default</layout>
+            <releases>
+                <enabled>false</enabled>
+                <updatePolicy>never</updatePolicy>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+                <updatePolicy>always</updatePolicy>
+            </snapshots>
+        </repository>
+    </repositories>
+
+</project>
